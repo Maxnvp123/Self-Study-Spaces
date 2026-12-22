@@ -18,11 +18,13 @@ import {
 export default function AuthModal({
   isOpen,
   initialMode = 'login',
+  initialFirstName = '',
   promptMessage = '',
   onClose,
   onSuccess,
 }) {
   const [mode, setMode] = useState(initialMode);
+  const [firstName, setFirstName] = useState(initialFirstName);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -37,6 +39,7 @@ export default function AuthModal({
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
+      setFirstName(initialFirstName || '');
       setUsername('');
       setPassword('');
       setConfirmPassword('');
@@ -47,7 +50,7 @@ export default function AuthModal({
       setFormError('');
       setSubmitting(false);
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, initialFirstName]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -136,7 +139,7 @@ export default function AuthModal({
     try {
       const user =
         mode === 'signup'
-          ? await authService.signUp({ username, password })
+          ? await authService.signUp({ username, password, firstName })
           : await authService.login({ username, password });
       onSuccess(user, mode);
     } catch (err) {
@@ -237,6 +240,31 @@ export default function AuthModal({
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {/* First Name Field (Sign Up Only — Optional for Personalized Greeting) */}
+            {mode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="auth-first-name"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  First Name{' '}
+                  <span className="font-normal text-slate-400">
+                    (for personalized greeting)
+                  </span>
+                </label>
+                <input
+                  id="auth-first-name"
+                  type="text"
+                  autoComplete="given-name"
+                  maxLength={30}
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="e.g. Alex"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-[#1F2937] placeholder:text-slate-400 transition-colors focus:border-[#D61F2C] focus:outline-none focus:ring-2 focus:ring-[#D61F2C]/20 dark:border-white/10 dark:bg-[#141517] dark:text-[#F3F4F6] dark:placeholder:text-slate-500 dark:focus:border-[#FB7185] dark:focus:ring-[#FB7185]/20"
+                />
+              </div>
+            )}
+
             {/* Username Field */}
             <div>
               <label

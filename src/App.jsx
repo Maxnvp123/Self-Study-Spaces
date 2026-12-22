@@ -11,6 +11,9 @@ import {
   Database,
   Wind,
   VolumeX,
+  Smile,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import Navbar from './components/Navbar';
 import Leaderboard from './components/Leaderboard';
@@ -30,22 +33,23 @@ import { spotsService } from './services/spotsService';
 import { FILTER_OPTIONS, SORT_OPTIONS } from './utils/scoring';
 
 const THEME_STORAGE_KEY = 'sss_theme_v1';
+const FIRST_NAME_STORAGE_KEY = 'sss_first_name_v1';
 const PROTECTED_PROMPT =
   'Sign in or pick a username to rate spots, update status, edit details, or upload photos';
 
-function getFriendlyGreeting(username) {
+function getFriendlyGreeting(displayName) {
   const hour = new Date().getHours();
-  const handle = username ? `@${username}` : 'Redhawk';
+  const name = displayName || 'Redhawk';
   if (hour >= 5 && hour < 12) {
-    return `Good morning, ${handle} — ready for a great study session?`;
+    return `Good morning, ${name} — ready for a great study session?`;
   }
   if (hour >= 12 && hour < 17) {
-    return `Good afternoon, ${handle} — find your focus on campus.`;
+    return `Good afternoon, ${name} — find your focus on campus.`;
   }
   if (hour >= 17 && hour < 22) {
-    return `Good evening, ${handle} — settle into a calm campus spot.`;
+    return `Good evening, ${name} — settle into a calm campus spot.`;
   }
-  return `Late-night study session, ${handle}? You’ve got this.`;
+  return `Late-night study session, ${name}? You’ve got this.`;
 }
 
 export default function App() {
@@ -62,6 +66,18 @@ export default function App() {
       return false;
     }
   });
+
+  // Personalized First Name (persisted locally for guests & synced to Supabase for signed-in users)
+  const [localFirstName, setLocalFirstName] = useState(() => {
+    try {
+      return localStorage.getItem(FIRST_NAME_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [editingFirstName, setEditingFirstName] = useState(false);
+  const [firstNameDraft, setFirstNameDraft] = useState('');
+  const [savingFirstName, setSavingFirstName] = useState(false);
 
   // Search, Filter & Sort
   const [searchQuery, setSearchQuery] = useState('');
@@ -329,11 +345,21 @@ export default function App() {
 
   async function handleAuthSuccess(loggedInUser, mode) {
     setUser(loggedInUser);
+    if (loggedInUser?.firstName) {
+      setLocalFirstName(loggedInUser.firstName);
+      try {
+        localStorage.setItem(FIRST_NAME_STORAGE_KEY, loggedInUser.firstName);
+      } catch {
+        // ignore
+      }
+    }
     setAuthModalState({ open: false, mode: 'login', prompt: '' });
+    const greetingTarget =
+      loggedInUser?.firstName || `@${loggedInUser.username}`;
     showToast(
       mode === 'signup'
-        ? `Welcome to SSS, @${loggedInUser.username}!`
-        : `Signed in as @${loggedInUser.username}`
+        ? `Welcome to SSS, ${greetingTarget}!`
+        : `Welcome back, ${greetingTarget}!`
     );
 
     if (pendingAction) {
@@ -438,11 +464,47 @@ export default function App() {
     showToast('Photo removed from gallery.');
   }
 
+  async function handleSaveFirstName(e) {
+    e.preventDefault();
+    const cleaned = firstNameDraft.trim().slice(0, 30);
+    setSavingFirstName(true);
+    try {
+      setLocalFirstName(cleaned);
+      try {
+        if (cleaned) {
+          localStorage.setItem(FIRST_NAME_STORAGE_KEY, cleaned);
+        } else {
+          localStorage.removeItem(FIRST_NAME_STORAGE_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      if (user?.id) {
+        await authService.updateFirstName(user.id, cleaned);
+        setUser((prev) => (prev ? { ...prev, firstName: cleaned } : prev));
+      }
+
+      setEditingFirstName(false);
+      if (cleaned) {
+        showToast(`Nice to meet you, ${cleaned}!`);
+      }
+    } catch (err) {
+      showToast(err?.message || 'Could not save your first name.', 'error');
+    } finally {
+      setSavingFirstName(false);
+    }
+  }
+
   function handleResetControls() {
     setSearchQuery('');
     setActiveFilter('All Spots');
     setSortBy('totalScore');
   }
+
+  const activeFirstName = (user?.firstName || localFirstName || '').trim();
+  const greetingName =
+    activeFirstName || (user?.username ? `@${user.username}` : 'Redhawk');
 
   return (
     <div
@@ -502,8 +564,68 @@ export default function App() {
                 Seattle University • Live Student-Powered Campus Guide
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#1F2937] dark:text-[#F3F4F6] sm:text-4xl">
-                {getFriendlyGreeting(user?.username)}
+                {getFriendlyGreeting(greetingName)}
               </h1>
+
+              {/* Friendly First Name Personalization Prompt / Editor */}
+              <div className="mt-3">
+                {editingFirstName ? (
+                  <form
+                    onSubmit={handleSaveFirstName}
+                    className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[#FECDD3] bg-[#FFF1F2]/70 p-1.5 dark:border-[#FB7185]/30 dark:bg-[#FB7185]/10"
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={30}
+                      value={firstNameDraft}
+                      onChange={(e) => setFirstNameDraft(e.target.value)}
+                      placeholder="Enter your first name..."
+                      aria-label="Your first name"
+                      className="h-8 w-44 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-[#1F2937] placeholder:text-slate-400 focus:border-[#D61F2C] focus:outline-none dark:border-white/10 dark:bg-[#141517] dark:text-[#F3F4F6]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingFirstName}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#D61F2C] px-3 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50 dark:bg-[#F43F5E] dark:hover:bg-[#E11D48]"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {savingFirstName ? 'Saving…' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingFirstName(false)}
+                      className="h-8 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-white/70 dark:text-slate-300"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : activeFirstName ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFirstNameDraft(activeFirstName);
+                      setEditingFirstName(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Change first name ({activeFirstName})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFirstNameDraft('');
+                      setEditingFirstName(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-[#FECDD3] bg-[#FFF1F2]/60 px-3 py-1.5 text-xs font-semibold text-[#D61F2C] transition-colors hover:bg-[#FFF1F2] dark:border-[#FB7185]/35 dark:bg-[#FB7185]/10 dark:text-[#FB7185] dark:hover:bg-[#FB7185]/20"
+                  >
+                    <Smile className="h-3.5 w-3.5" />
+                    What’s your first name? Personalize your greeting
+                  </button>
+                )}
+              </div>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
                 Real Seattle U student ratings on a transparent{' '}
                 <strong className="font-semibold text-[#1F2937] dark:text-[#F3F4F6]">
@@ -803,6 +925,7 @@ export default function App() {
       <AuthModal
         isOpen={authModalState.open}
         initialMode={authModalState.mode}
+        initialFirstName={localFirstName}
         promptMessage={authModalState.prompt}
         onClose={() => {
           setAuthModalState({ open: false, mode: 'login', prompt: '' });

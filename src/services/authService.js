@@ -48,27 +48,38 @@ async function resolvePublicUser(authUser) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, username, created_at')
+    .select('id, username, first_name, created_at')
     .eq('id', authUser.id)
     .maybeSingle();
+
+  const metaFirstName = (authUser.user_metadata?.first_name || '').trim();
 
   if (profile?.username) {
     return {
       id: profile.id,
       username: profile.username,
+      firstName: (profile.first_name || metaFirstName || '').trim(),
       createdAt: profile.created_at,
     };
   }
 
-  // Fallback to metadata if trigger is still settling
+  // Fallback to metadata if trigger is still settling or first_name column not yet migrated
+  const { data: basicProfile } = await supabase
+    .from('profiles')
+    .select('id, username, created_at')
+    .eq('id', authUser.id)
+    .maybeSingle();
+
   const fallbackUsername =
+    basicProfile?.username ||
     normalizeUsername(authUser.user_metadata?.username) ||
     normalizeUsername((authUser.email || '').split('@')[0]);
 
   return {
     id: authUser.id,
     username: fallbackUsername || 'redhawk',
-    createdAt: authUser.created_at,
+    firstName: metaFirstName,
+    createdAt: basicProfile?.created_at || authUser.created_at,
   };
 }
 
@@ -95,9 +106,10 @@ export const authService = {
     return !data || data.length === 0;
   },
 
-  async signUp({ username, password }) {
+  async signUp({ username, password, firstName = '' }) {
     const client = assertSupabase();
     const normalized = normalizeUsername(username);
+    const cleanedFirstName = (firstName || '').trim().slice(0, 30);
 
     const usernameError = validateUsername(normalized);
     if (usernameError) {
@@ -121,6 +133,7 @@ export const authService = {
       options: {
         data: {
           username: normalized,
+          first_name: cleanedFirstName,
         },
       },
     });
@@ -151,19 +164,51 @@ export const authService = {
       );
     }
 
-    // Ensure profile row exists in case trigger hasn't fired yet
-    await client
+    // Ensure profile row exists and includes first_name (best-effort if column exists)
+    const { error: upsertErr } = await client
       .from('profiles')
       .upsert(
-        { id: data.user.id, username: normalized },
-        { onConflict: 'id', ignoreDuplicates: true }
+        {
+          id: data.user.id,
+          username: normalized,
+          first_name: cleanedFirstName,
+        },
+        { onConflict: 'id' }
       );
+
+    if (upsertErr) {
+      await client
+        .from('profiles')
+        .upsert(
+          { id: data.user.id, username: normalized },
+          { onConflict: 'id', ignoreDuplicates: true }
+        );
+    }
 
     return {
       id: data.user.id,
       username: normalized,
+      firstName: cleanedFirstName,
       createdAt: data.user.created_at,
     };
+  },
+
+  async updateFirstName(userId, firstName) {
+    const cleanedFirstName = (firstName || '').trim().slice(0, 30);
+    if (!supabase || !userId) return cleanedFirstName;
+
+    // Save to Supabase Auth user metadata (always works even before SQL migration)
+    await supabase.auth.updateUser({
+      data: { first_name: cleanedFirstName },
+    });
+
+    // Also update profiles.first_name when the column is present
+    await supabase
+      .from('profiles')
+      .update({ first_name: cleanedFirstName })
+      .eq('id', userId);
+
+    return cleanedFirstName;
   },
 
   async login({ username, password }) {

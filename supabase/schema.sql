@@ -13,9 +13,14 @@ create extension if not exists pgcrypto;
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   username text not null,
+  first_name text not null default '',
   created_at timestamptz not null default now(),
   constraint profiles_username_format check (username ~ '^[a-zA-Z0-9_]{3,20}$')
 );
+
+-- Safe migration if profiles table already existed before first_name was added
+alter table public.profiles
+  add column if not exists first_name text not null default '';
 
 create unique index if not exists profiles_username_lower_idx
   on public.profiles (lower(username));
@@ -86,6 +91,7 @@ set search_path = public
 as $$
 declare
   raw_name text;
+  raw_first_name text;
 begin
   raw_name := coalesce(
     nullif(trim(new.raw_user_meta_data->>'username'), ''),
@@ -98,9 +104,10 @@ begin
   end if;
 
   raw_name := left(raw_name, 20);
+  raw_first_name := left(trim(coalesce(new.raw_user_meta_data->>'first_name', '')), 30);
 
-  insert into public.profiles (id, username)
-  values (new.id, raw_name)
+  insert into public.profiles (id, username, first_name)
+  values (new.id, raw_name, raw_first_name)
   on conflict (id) do nothing;
 
   return new;
