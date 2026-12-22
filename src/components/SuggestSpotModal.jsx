@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   X,
   PlusCircle,
@@ -8,16 +8,21 @@ import {
   Armchair,
   Users,
   AlertCircle,
+  AlertTriangle,
   Camera,
   Trash2,
+  Star,
+  ExternalLink,
 } from 'lucide-react';
 import {
   AMENITY_OPTIONS,
   AVAILABILITY_OPTIONS,
   calculateReviewTotal,
+  formatScore,
   getVerdict,
 } from '../utils/scoring';
 import { validateImageFile } from '../utils/imageUpload';
+import { findDuplicateSpots } from '../utils/duplicateDetection';
 
 const SLIDERS = [
   { key: 'convenience', label: 'Convenience', icon: Compass },
@@ -29,8 +34,11 @@ const SLIDERS = [
 export default function SuggestSpotModal({
   isOpen,
   currentUser,
+  existingSpots = [],
   onClose,
   onSubmitSpot,
+  onOpenExistingSpot,
+  onRateExistingSpot,
 }) {
   const [name, setName] = useState('');
   const [building, setBuilding] = useState('');
@@ -39,6 +47,7 @@ export default function SuggestSpotModal({
   const [amenities, setAmenities] = useState(['Power Outlets']);
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(null);
+  const [confirmNotDuplicate, setConfirmNotDuplicate] = useState(false);
   const [rating, setRating] = useState({
     convenience: 8,
     light: 8,
@@ -60,6 +69,7 @@ export default function SuggestSpotModal({
       setAmenities(['Power Outlets']);
       setCoverFile(null);
       setCoverPreview(null);
+      setConfirmNotDuplicate(false);
       setRating({
         convenience: 8,
         light: 8,
@@ -72,6 +82,10 @@ export default function SuggestSpotModal({
       setSubmitting(false);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    setConfirmNotDuplicate(false);
+  }, [name, building, floor]);
 
   useEffect(() => {
     if (!coverFile) {
@@ -91,6 +105,17 @@ export default function SuggestSpotModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  const duplicateMatches = useMemo(
+    () => findDuplicateSpots({ name, building, floor }, existingSpots),
+    [name, building, floor, existingSpots]
+  );
+
+  const hasExactDuplicate = duplicateMatches.some(
+    (m) => m.severity === 'exact'
+  );
+  const hasSimilarDuplicate =
+    !hasExactDuplicate && duplicateMatches.length > 0;
 
   if (!isOpen) return null;
 
@@ -126,6 +151,18 @@ export default function SuggestSpotModal({
     }
     if (!building.trim()) {
       setError('Please enter the Seattle U building name.');
+      return;
+    }
+    if (hasExactDuplicate) {
+      setError(
+        'This study space already exists in SSS. Please rate or edit the existing spot instead.'
+      );
+      return;
+    }
+    if (hasSimilarDuplicate && !confirmNotDuplicate) {
+      setError(
+        'Please confirm that this is a different study space from the similar match above.'
+      );
       return;
     }
 
@@ -261,6 +298,118 @@ export default function SuggestSpotModal({
                 </div>
               </div>
 
+              {/* Automatic Duplicate Spot Detection Alert */}
+              {duplicateMatches.length > 0 && (
+                <div
+                  role="alert"
+                  className={`rounded-2xl border p-4 ${
+                    hasExactDuplicate
+                      ? 'border-rose-300 bg-rose-50/90 dark:border-rose-500/40 dark:bg-rose-500/10'
+                      : 'border-amber-300 bg-amber-50/90 dark:border-amber-500/40 dark:bg-amber-500/10'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${
+                        hasExactDuplicate
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-xs font-bold ${
+                          hasExactDuplicate
+                            ? 'text-rose-800 dark:text-rose-200'
+                            : 'text-amber-900 dark:text-amber-200'
+                        }`}
+                      >
+                        {hasExactDuplicate
+                          ? 'Duplicate spot detected — this space is already in SSS!'
+                          : 'Possible duplicate spot found — is it one of these?'}
+                      </p>
+                      <p
+                        className={`mt-0.5 text-[11px] ${
+                          hasExactDuplicate
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-amber-800/90 dark:text-amber-300/90'
+                        }`}
+                      >
+                        {hasExactDuplicate
+                          ? 'To keep Seattle U rankings clean, rate or edit the existing spot instead of adding a duplicate.'
+                          : 'Check if your spot is already listed below so all student ratings stay together.'}
+                      </p>
+
+                      <div className="mt-3 space-y-2">
+                        {duplicateMatches.map(({ spot, reason }) => (
+                          <div
+                            key={spot.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/80 bg-white/95 px-3 py-2.5 shadow-2xs dark:border-white/10 dark:bg-[#1E2024]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-bold text-[#1F2937] dark:text-[#F3F4F6]">
+                                {spot.name}
+                              </p>
+                              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                {spot.building}
+                                {spot.floor ? ` • ${spot.floor}` : ''} •{' '}
+                                <strong className="text-[#D61F2C] dark:text-[#FB7185]">
+                                  {formatScore(spot.metrics?.totalScore ?? 0)}/50
+                                </strong>
+                              </p>
+                              <p className="mt-0.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                {reason}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {onOpenExistingSpot && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenExistingSpot(spot)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
+                                >
+                                  <ExternalLink className="h-3 w-3" />
+                                  View
+                                </button>
+                              )}
+                              {onRateExistingSpot && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRateExistingSpot(spot)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#D61F2C] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B91C1C] dark:bg-[#F43F5E] dark:hover:bg-[#E11D48]"
+                                >
+                                  <Star className="h-3 w-3" />
+                                  Rate Existing
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {hasSimilarDuplicate && (
+                        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                          <input
+                            type="checkbox"
+                            checked={confirmNotDuplicate}
+                            onChange={(e) => {
+                              setConfirmNotDuplicate(e.target.checked);
+                              setError('');
+                            }}
+                            className="h-4 w-4 rounded border-amber-400 text-[#D61F2C] focus:ring-[#D61F2C]"
+                          />
+                          <span>
+                            I confirm this is a different study space (not a
+                            duplicate)
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="suggest-description"
@@ -306,7 +455,8 @@ export default function SuggestSpotModal({
                       type="button"
                       onClick={() => {
                         setCoverFile(null);
-                        if (fileInputRef.current) fileInputRef.current.value = '';
+                        if (fileInputRef.current)
+                          fileInputRef.current.value = '';
                       }}
                       className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg bg-slate-900/75 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-900"
                     >
@@ -504,8 +654,12 @@ export default function SuggestSpotModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-[#D61F2C] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#B91C1C] active:scale-[0.98] disabled:opacity-60 dark:bg-[#F43F5E] dark:hover:bg-[#E11D48]"
+              disabled={
+                submitting ||
+                hasExactDuplicate ||
+                (hasSimilarDuplicate && !confirmNotDuplicate)
+              }
+              className="rounded-xl bg-[#D61F2C] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#B91C1C] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#F43F5E] dark:hover:bg-[#E11D48]"
             >
               {submitting ? 'Adding Spot…' : 'Add Study Space'}
             </button>

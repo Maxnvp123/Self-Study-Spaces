@@ -11,6 +11,7 @@ import {
   deleteStoragePhoto,
   uploadSpotPhoto,
 } from '../utils/imageUpload.js';
+import { findDuplicateSpots } from '../utils/duplicateDetection.js';
 
 function mapReviewRow(row) {
   return {
@@ -275,6 +276,20 @@ export const spotsService = {
     if (!building) throw new Error('Please enter the building name.');
 
     const client = assertSupabase();
+
+    // Prevent exact duplicate spots at the service layer as well
+    const existingSpaces = await fetchAllMappedSpots();
+    const duplicateMatches = findDuplicateSpots(
+      { name, building, floor },
+      existingSpaces
+    );
+    const exactMatch = duplicateMatches.find((m) => m.severity === 'exact');
+    if (exactMatch) {
+      throw new Error(
+        `"${exactMatch.spot.name}" already exists in the guide. Please rate or edit the existing spot instead.`
+      );
+    }
+
     const now = new Date().toISOString();
 
     const { data: createdSpot, error: createError } = await client

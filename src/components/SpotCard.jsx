@@ -20,6 +20,7 @@ import {
   formatScore,
   getAvailabilityMeta,
 } from '../utils/scoring';
+import { SeattleUCrest } from './SeattleUBackground';
 
 const METRIC_ROWS = [
   { key: 'convenience', label: 'Convenience', icon: Compass },
@@ -83,18 +84,19 @@ export default function SpotCard({
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/15" />
             </>
           ) : (
-            <div className="relative flex h-full w-full flex-col justify-between bg-gradient-to-br from-[#FFF1F2] via-white to-[#FFE4E6]/70 p-4 dark:from-[#261B1E] dark:via-[#1E2024] dark:to-[#2A1B20]">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#D61F2C] shadow-2xs dark:bg-[#141517]/80 dark:text-[#FB7185]">
+            <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-br from-[#FFF1F2] via-[#FFF8F8] to-[#FFE4E6]/80 p-4 dark:from-[#291B1F] dark:via-[#1E2024] dark:to-[#2D1B22]">
+              <SeattleUCrest className="pointer-events-none absolute -bottom-6 -right-3 h-36 w-36 rotate-6 text-[#D61F2C]/[0.09] transition-transform duration-300 group-hover:scale-105 dark:text-[#FB7185]/[0.1]" />
+              <div className="relative z-10 flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#D61F2C] shadow-2xs dark:bg-[#141517]/85 dark:text-[#FB7185]">
                   <Building2 className="h-3.5 w-3.5" />
                   Seattle U Campus
                 </span>
               </div>
-              <div className="flex items-end justify-between">
-                <p className="max-w-[75%] truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <div className="relative z-10 flex items-end justify-between">
+                <p className="max-w-[72%] truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {spot.building}
                 </p>
-                <span className="inline-flex items-center gap-1 rounded-lg bg-white/90 px-2 py-1 text-[11px] font-medium text-slate-500 shadow-2xs dark:bg-[#141517]/80 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs transition-colors group-hover:text-[#D61F2C] dark:bg-[#141517]/85 dark:text-slate-200 dark:group-hover:text-[#FB7185]">
                   <Camera className="h-3 w-3 text-[#D61F2C] dark:text-[#FB7185]" />
                   Add photo
                 </span>

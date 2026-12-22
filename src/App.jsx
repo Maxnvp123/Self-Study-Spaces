@@ -9,6 +9,8 @@ import {
   RotateCcw,
   AlertTriangle,
   Database,
+  Wind,
+  VolumeX,
 } from 'lucide-react';
 import Navbar from './components/Navbar';
 import Leaderboard from './components/Leaderboard';
@@ -19,6 +21,9 @@ import SuggestSpotModal from './components/SuggestSpotModal';
 import EditSpotModal from './components/EditSpotModal';
 import BreatherModal from './components/BreatherModal';
 import ReviewsModal from './components/ReviewsModal';
+import SeattleUBackground, {
+  SeattleUCrest,
+} from './components/SeattleUBackground';
 import { isSupabaseConfigured } from './lib/supabase';
 import { authService } from './services/authService';
 import { spotsService } from './services/spotsService';
@@ -27,6 +32,21 @@ import { FILTER_OPTIONS, SORT_OPTIONS } from './utils/scoring';
 const THEME_STORAGE_KEY = 'sss_theme_v1';
 const PROTECTED_PROMPT =
   'Sign in or pick a username to rate spots, update status, edit details, or upload photos';
+
+function getFriendlyGreeting(username) {
+  const hour = new Date().getHours();
+  const handle = username ? `@${username}` : 'Redhawk';
+  if (hour >= 5 && hour < 12) {
+    return `Good morning, ${handle} — ready for a great study session?`;
+  }
+  if (hour >= 12 && hour < 17) {
+    return `Good afternoon, ${handle} — find your focus on campus.`;
+  }
+  if (hour >= 17 && hour < 22) {
+    return `Good evening, ${handle} — settle into a calm campus spot.`;
+  }
+  return `Late-night study session, ${handle}? You’ve got this.`;
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -427,8 +447,11 @@ export default function App() {
   return (
     <div
       id="top"
-      className="min-h-screen bg-[#FAFAFA] text-[#1F2937] transition-colors duration-300 dark:bg-[#141517] dark:text-[#F3F4F6]"
+      className="relative min-h-screen bg-[#FAFAFA] text-[#1F2937] transition-colors duration-300 dark:bg-[#141517] dark:text-[#F3F4F6]"
     >
+      {/* Subtle Seattle University Crest & Ambient Glow Background */}
+      <SeattleUBackground />
+
       {/* Sticky Navigation */}
       <Navbar
         user={user}
@@ -440,7 +463,7 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+      <main className="relative z-10 mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
         {/* Supabase Configuration Banner (if .env not set yet) */}
         {!isSupabaseConfigured && (
           <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
@@ -464,15 +487,22 @@ export default function App() {
         )}
 
         {/* Welcoming Hero Section */}
-        <section className="mb-8 rounded-2xl border border-[#F1F5F9] bg-white p-6 shadow-soft dark:border-white/[0.07] dark:bg-[#1E2024] dark:shadow-soft-dark sm:p-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+        <section className="relative mb-8 overflow-hidden rounded-2xl border border-[#F1F5F9] bg-white/95 p-6 shadow-soft backdrop-blur-xs dark:border-white/[0.08] dark:bg-[#1E2024]/95 dark:shadow-soft-dark sm:p-8">
+          {/* Decorative Seattle U Crest & Soft Crimson Glow inside Hero */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-[#D61F2C]/[0.07] blur-3xl dark:bg-[#FB7185]/[0.1]"
+          />
+          <SeattleUCrest className="pointer-events-none absolute -bottom-10 right-2 hidden h-60 w-60 rotate-6 text-[#D61F2C]/[0.07] dark:text-[#FB7185]/[0.08] md:block" />
+
+          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-3 py-1 text-xs font-semibold text-[#D61F2C] dark:border-[#FB7185]/30 dark:bg-[#FB7185]/15 dark:text-[#FB7185]">
                 <Sparkles className="h-3.5 w-3.5" />
                 Seattle University • Live Student-Powered Campus Guide
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-[#1F2937] dark:text-[#F3F4F6] sm:text-4xl">
-                Find your calmest place to study on campus.
+                {getFriendlyGreeting(user?.username)}
               </h1>
               <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
                 Real Seattle U student ratings on a transparent{' '}
@@ -482,11 +512,39 @@ export default function App() {
                 — check live crowd status, photos, Wi-Fi, lighting, comfort, and
                 convenience before you walk across campus.
               </p>
+
+              {/* Friendly Quick-Jump Shortcuts */}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveFilter('Uncrowded Now')}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/90 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-all hover:bg-emerald-100/80 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+                >
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                  See Uncrowded Spots
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveFilter('Silent Zone')}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:border-[#D61F2C]/40 hover:text-[#D61F2C] dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-[#FB7185]/40 dark:hover:text-[#FB7185]"
+                >
+                  <VolumeX className="h-3.5 w-3.5" />
+                  Quiet Silent Zones
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBreatherOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#FECDD3] bg-[#FFF1F2]/90 px-3 py-1.5 text-xs font-semibold text-[#D61F2C] transition-all hover:bg-[#FFE4E6] dark:border-[#FB7185]/30 dark:bg-[#FB7185]/10 dark:text-[#FB7185] dark:hover:bg-[#FB7185]/20"
+                >
+                  <Wind className="h-3.5 w-3.5" />
+                  Need a 1-Min Breather?
+                </button>
+              </div>
             </div>
 
             {/* Compact Campus Pulse Stats */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3 lg:shrink-0">
-              <div className="rounded-xl border border-[#F1F5F9] bg-[#FAFAFA] px-3.5 py-2.5 text-center dark:border-white/[0.06] dark:bg-white/[0.03]">
+              <div className="rounded-xl border border-[#F1F5F9] bg-[#FAFAFA]/90 px-3.5 py-2.5 text-center backdrop-blur-xs dark:border-white/[0.06] dark:bg-white/[0.04]">
                 <p className="text-xl font-extrabold text-[#1F2937] dark:text-[#F3F4F6]">
                   {campusStats.totalSpots}
                 </p>
@@ -494,15 +552,16 @@ export default function App() {
                   Study Spots
                 </p>
               </div>
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3.5 py-2.5 text-center dark:border-emerald-500/20 dark:bg-emerald-500/10">
-                <p className="text-xl font-extrabold text-emerald-700 dark:text-emerald-300">
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/85 px-3.5 py-2.5 text-center backdrop-blur-xs dark:border-emerald-500/25 dark:bg-emerald-500/15">
+                <p className="flex items-center justify-center gap-1.5 text-xl font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                   {campusStats.uncrowdedCount}
                 </p>
                 <p className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-300/80">
                   Uncrowded
                 </p>
               </div>
-              <div className="rounded-xl border border-[#FECDD3]/60 bg-[#FFF1F2]/70 px-3.5 py-2.5 text-center dark:border-[#FB7185]/20 dark:bg-[#FB7185]/10">
+              <div className="rounded-xl border border-[#FECDD3]/60 bg-[#FFF1F2]/85 px-3.5 py-2.5 text-center backdrop-blur-xs dark:border-[#FB7185]/25 dark:bg-[#FB7185]/15">
                 <p className="text-xl font-extrabold text-[#D61F2C] dark:text-[#FB7185]">
                   {campusStats.totalReviews}
                 </p>
@@ -514,7 +573,7 @@ export default function App() {
           </div>
 
           {/* Search Bar + Sort Control */}
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <div className="relative z-10 mt-6 flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -763,8 +822,18 @@ export default function App() {
       <SuggestSpotModal
         isOpen={suggestOpen}
         currentUser={user}
+        existingSpots={spots}
         onClose={() => setSuggestOpen(false)}
         onSubmitSpot={handleSuggestSpot}
+        onOpenExistingSpot={(spot) => {
+          setSuggestOpen(false);
+          setAutoOpenPhotoForm(false);
+          setReviewsSpotId(spot.id);
+        }}
+        onRateExistingSpot={(spot) => {
+          setSuggestOpen(false);
+          setRatingSpotId(spot.id);
+        }}
       />
 
       <EditSpotModal
